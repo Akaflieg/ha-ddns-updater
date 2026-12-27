@@ -13,7 +13,6 @@ on:
 env:
   ARCHITECTURES: '["amd64", "aarch64"]'
   IMAGE_NAME: ha-ddns-updater
-  DOCKERHUB_IMAGE: docker.io/haddnsupdater/ha-ddns-updater
 
 permissions:
   contents: read
@@ -35,6 +34,7 @@ jobs:
         with:
           architectures: ${{ env.ARCHITECTURES }}
           image-name: ${{ env.IMAGE_NAME }}
+          registry-prefix: ghcr.io/akaflieg
 
       - name: Read release version from add-on config
         id: release-version
@@ -100,6 +100,7 @@ jobs:
           architectures: ${{ env.ARCHITECTURES }}
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image-name: ${{ env.IMAGE_NAME }}
+          registry-prefix: ghcr.io/akaflieg
           image-tags: |
             ${{ needs.init.outputs.release_version }}
             latest
