@@ -3,9 +3,8 @@ name: Build
 on:
   workflow_dispatch: {}
   push:
-    tags:
-      # Matches full addon version tags like "2.9.0-ha1.0.6"
-      - '[0-9]*.[0-9]*.[0-9]*-ha[0-9]*.[0-9]*.[0-9]*'
+    branches:
+      - main
   pull_request:
     paths:
       - 'ddns-updater/**'
@@ -104,51 +103,3 @@ jobs:
           image-tags: |
             ${{ needs.init.outputs.release_version }}
             latest
-
-  copy-to-dockerhub:
-    name: Copy multi-arch manifest to Docker Hub
-    needs: [init, manifest]
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - name: Install skopeo
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y skopeo
-
-      - name: Copy images to Docker Hub
-        env:
-          GHCR_SOURCE: ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
-          GHCR_USERNAME: ${{ github.repository_owner }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DOCKERHUB_DEST: ${{ env.DOCKERHUB_IMAGE }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          echo "${DOCKERHUB_TOKEN}" | skopeo login --username "${DOCKERHUB_USERNAME}" --password-stdin docker.io
-          echo "${GHCR_TOKEN}" | skopeo login --username "${GHCR_USERNAME}" --password-stdin ghcr.io
-
-          # Copy manifest with all tags
-          skopeo copy --all docker://${GHCR_SOURCE}:${{ needs.init.outputs.release_version }} docker://${DOCKERHUB_DEST}:${{ needs.init.outputs.release_version }}
-          skopeo copy --all docker://${GHCR_SOURCE}:latest docker://${DOCKERHUB_DEST}:latest
-
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Update Docker Hub description
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          DOCKERHUB_IMAGE: ${{ env.DOCKERHUB_IMAGE }}
-        run: |
-          TOKEN=$(curl -sf -X POST -H 'Content-Type: application/json' \
-            --data '{"username":"'"${DOCKERHUB_USERNAME}"'","password":"'"${DOCKERHUB_TOKEN}"'"}' \
-            https://hub.docker.com/v2/users/login | jq -r '.token')
-          curl -sf -X PATCH \
-            -H 'Content-Type: application/json' \
-            -H "Authorization: Bearer ${TOKEN}" \
-            --data '{"full_description":'"$(jq -R -s '.' < README.md)"'}' \
-            https://hub.docker.com/v2/repositories/${DOCKERHUB_IMAGE#docker.io/}
